@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Building Catanthropic | Yash Soni</title>
+<meta name="description" content="How I built a Settlers of Catan agent with reinforcement learning, and everything that went wrong on the way.">
+<link rel="icon" type="image/png" href="assets/icons/favicon.png">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 18px; background: #5585b8; font: 15px/1.65 Tahoma, Verdana, Arial, sans-serif; color: #000; }
+  .window { max-width: 860px; margin: 0 auto; background: #c0c0c0; border: 2px solid #404040; box-shadow: 2px 2px 0 #000, inset 1px 1px 0 #fff, inset -1px -1px 0 #808080; padding: 3px; }
+  .titlebar { background: #0a246a; color: #fff; font-weight: 700; font-size: 13px; padding: 7px 8px; display: flex; justify-content: space-between; gap: 8px; }
+  .titlebar a { color: #000; background: #c0c0c0; text-decoration: none; padding: 0 8px; box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 #404040; white-space: nowrap; }
+  article { background: #fff; margin-top: 3px; padding: 28px clamp(16px, 5vw, 48px) 40px; border: 2px solid; border-color: #808080 #fff #fff #808080; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 40px 0 10px; padding-bottom: 4px; border-bottom: 2px solid #0a246a; }
+  h3 { font-size: 16px; margin: 26px 0 6px; }
+  a { color: #0000ee; }
+  .meta { color: #555; font-size: 13px; margin: 0 0 20px; }
+  .box { background: #f2f2f2; border: 2px solid; border-color: #808080 #fff #fff #808080; padding: 12px 16px; margin: 16px 0; }
+  .challenge { border-left: 4px solid #0a246a; padding: 2px 0 2px 14px; margin: 20px 0; }
+  .challenge h3 { margin: 0 0 4px; }
+  .challenge p { margin: 6px 0; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { border: 1px solid #808080; padding: 6px 9px; text-align: left; }
+  th { background: #c0c0c0; }
+  .bars { margin: 14px 0; font-size: 13px; }
+  .bar { display: grid; grid-template-columns: 150px 1fr 48px; gap: 8px; align-items: center; margin: 4px 0; }
+  .bar i { display: block; height: 16px; background: #0a246a; width: var(--w); }
+  .track { background: #e4e4e4; position: relative; }
+  .track::after { content: ""; position: absolute; left: 25%; top: -2px; bottom: -2px; border-left: 2px dashed #c00; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 14px 0; font-size: 13px; }
+  .flow div { flex: 1 1 130px; border: 2px solid #0a246a; padding: 8px 10px; background: #eef2fb; }
+  .flow b { display: block; }
+  code { background: #eee; padding: 1px 4px; font-size: 13px; }
+  @media (max-width: 520px) { body { padding: 6px; } .bar { grid-template-columns: 96px 1fr 44px; } }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar"><span>catanthropic.html</span><a href="index.html#projects">&larr; Back</a></div>
+  <article>
+
+    <h1>Building Catanthropic: teaching a computer to play Catan, and to talk trash about it</h1>
+    <p class="meta">By Yash Soni &middot; <a href="https://github.com/YashSoni4115/catanthropic">Code on GitHub</a></p>
+
+    <p><strong>Catanthropic</strong> is a browser game of Settlers of Catan where you play against three bots on a 3D board. The bots were trained with reinforcement learning. They trade with you, chat at the table, make deals, and occasionally threaten you with the robber.</p>
+
+    <p>This is the story of how it was built, including the parts that failed. There were a lot of those.</p>
+
+    <h2>Why Catan is hard for a computer</h2>
+    <ul>
+      <li><strong>Dice.</strong> A good decision can still lose.</li>
+      <li><strong>Hidden information.</strong> You can't see other players' hands, their development cards or the deck.</li>
+      <li><strong>Four players.</strong> Beating one opponent can hand the game to another.</li>
+      <li><strong>Long games.</strong> Often 80 to 100 turns, with the payoff only at the end.</li>
+      <li><strong>Negotiation.</strong> Trading is half the fun and very hard to model.</li>
+    </ul>
+
+    <h2>How the model works</h2>
+    <p>The agent that ships is called <strong>L2</strong>. It is small on purpose: a neural network with about 116,000 parameters in its policy, which runs comfortably on a CPU.</p>
+
+    <div class="flow">
+      <div><b>1. What it sees</b>104 numbers describing the game from its own seat: points, roads, cards, board position. Never anyone else's hidden cards.</div>
+      <div><b>2. What it could do</b>Every legal move, each described by 80 numbers.</div>
+      <div><b>3. Scoring</b>The network scores each move against the current state.</div>
+      <div><b>4. Action</b>It plays the highest score.</div>
+    </div>
+
+    <p>Scoring moves one at a time matters in Catan, where the set of legal moves changes constantly. A second small network, the <strong>value head</strong>, estimates how likely the bot is to win from where it is. That estimate later drives its trading and its table talk.</p>
+
+    <p>Training happened in stages:</p>
+    <ol>
+      <li><strong>Imitation.</strong> It first learned to copy a hand-written bot, so it didn't start from random moves.</li>
+      <li><strong>Self-play with PPO.</strong> It played many games against a league of opponents, including earlier versions of itself, and was nudged toward what won.</li>
+      <li><strong>A helper signal.</strong> A separate win-probability model gave it feedback during a game, not only at the end.</li>
+      <li><strong>Harder opponents.</strong> A stronger search bot joined the league in the final rounds.</li>
+    </ol>
+
+    <h3>How I measured it</h3>
+    <p>Catan is so noisy that it's easy to fool yourself. So every claim used fresh random seeds, replayed each game with the seats rotated, and reported a 95% confidence interval. I wrote down the pass mark <em>before</em> each experiment and didn't move it afterwards.</p>
+
+    <h3>Results</h3>
+    <p>L2 in one seat against three copies of an opponent. With four equal players, chance is 25%.</p>
+    <div class="scroll">
+      <table>
+        <tr><th>Three opponents</th><th>L2 win rate</th><th>95% interval</th><th>Note</th></tr>
+        <tr><td>Alpha-beta search bot</td><td>53.3%</td><td>50.1 to 56.5</td><td>This bot can see hidden information</td></tr>
+        <tr><td>Heuristic "value function" bot</td><td>59.7%</td><td>56.4 to 63.0</td><td>This bot can see hidden information</td></tr>
+        <tr><td>Random-ish bot</td><td>99.8%</td><td>99.4 to 100</td><td></td></tr>
+      </table>
+    </div>
+
+    <p>Win rate against the heuristic bot as training went on (red line = chance). Each step was measured on its own fresh games, so small differences between bars mean little.</p>
+    <div class="bars">
+      <div class="bar"><span>Imitation only</span><span class="track"><i style="--w:25.5%"></i></span><span>25.5%</span></div>
+      <div class="bar"><span>First PPO run</span><span class="track"><i style="--w:27.3%"></i></span><span>27.3%</span></div>
+      <div class="bar"><span>Second run</span><span class="track"><i style="--w:40%"></i></span><span>40.0%</span></div>
+      <div class="bar"><span>Third run</span><span class="track"><i style="--w:46.3%"></i></span><span>46.3%</span></div>
+      <div class="bar"><span>After the restart fix</span><span class="track"><i style="--w:55.8%"></i></span><span>55.8%</span></div>
+      <div class="bar"><span>Final (L2)</span><span class="track"><i style="--w:59.7%"></i></span><span>59.7%</span></div>
+    </div>
+
+    <h2>The challenges, and how I got past them</h2>
+
+    <h3>Foundations</h3>
+
+    <div class="challenge">
+      <h3>1. My first engine couldn't support learning</h3>
+      <p>Version one was a Java game with a Python bridge. An audit showed it was partly stubbed: development cards were never really drawn, there was no stealing or player trading, and two runs with the same seed gave different games. A bad move from the AI was silently replaced with a random one, which hid bugs.</p>
+      <p><strong>Fix:</strong> I archived it and rebuilt on <a href="https://github.com/bcollazo/catanatron">catanatron</a>, an open-source Catan engine, keeping only a few Python ideas from the old code.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>2. One stream of randomness for everything</h3>
+      <p>In the engine, dice, board layout, card deck and the bots' own choices all drew from the same random generator. Changing how a bot thought would change the dice. A search bot could even replay the real upcoming rolls.</p>
+      <p><strong>Fix:</strong> I forked the engine and split it into separate streams for the map, seats, deck, dice and steals. Now two agents can face exactly the same dice, which makes comparisons fair.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>3. Not cheating by accident</h3>
+      <p>The full game state contains everything, including what a player shouldn't know.</p>
+      <p><strong>Fix:</strong> the bot and the browser only ever receive a per-player view. A card-tracking module reasons about what opponents probably hold, and tests reshuffle the hidden cards and check that nothing visible changes.</p>
+    </div>
+
+    <h3>Training the agent</h3>
+
+    <div class="challenge">
+      <h3>4. A great result that wasn't real</h3>
+      <p>The first PPO agent cleared its target with 29.4%. I had picked it as the best of three checkpoints using those same games. On fresh games it scored 27.3%, and the result was no longer confirmed.</p>
+      <p><strong>Fix:</strong> fresh seeds for every claim. The next version passed properly at 40%, having learned to buy about five times as many development cards.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>5. Ideas that did nothing</h3>
+      <p>Feeding the card-tracking guesses into the policy looked strong during training (56.7% against 48.4%) and vanished on fresh games. A much better calibrated helper model, trained on 12,000 games, also changed nothing. An earlier gate on it failed by 0.0005.</p>
+      <p><strong>Lesson:</strong> I kept the simpler versions. A better component doesn't have to mean a better agent.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>6. Every restart set the agent back</h3>
+      <p>Each time I continued training, performance dropped by about 15 points and needed most of the run to recover, until progress stalled completely.</p>
+      <p><strong>Fix:</strong> I traced it to a setting that pulled the policy back toward the imitation bot, which restarted at full strength every time. I tested turning it off against a matched control. The dip disappeared and the agent started improving again.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>7. The plateau</h3>
+      <p>After adding a stronger search bot to the league, gains shrank to nothing.</p>
+      <p><strong>Decision:</strong> I stopped training and froze L2. Knowing when to stop was part of the project.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>8. An LLM that could not play Catan</h3>
+      <p>I fine-tuned a small language model to imitate L2's moves. It won 1.3% of games against the heuristic bot.</p>
+      <p><strong>Fix:</strong> I split the jobs. The reinforcement-learning agent makes every decision, and language only handles talking and listening.</p>
+    </div>
+
+    <h3>Trading</h3>
+
+    <div class="challenge">
+      <h3>9. The bots couldn't propose trades</h3>
+      <p>The engine could process player trades but never offered them as a move.</p>
+      <p><strong>Fix:</strong> a trading layer that judges each trade with the value head: does it help me, and does it help the other player more?</p>
+    </div>
+
+    <div class="challenge">
+      <h3>10. A greedy bot nobody would deal with</h3>
+      <p>At first, 97% of L2's offers were declined, and it made about two every turn.</p>
+      <p><strong>Fix:</strong> only fair offers (1:1 or 2:1, where the partner gains too). Acceptance rose to 44%, and trading added about 14 points of win rate against trading bots.</p>
+    </div>
+
+    <h3>Making the bots talk</h3>
+
+    <div class="challenge">
+      <h3>11. A voice model that missed the bar</h3>
+      <p>I had a larger model write thousands of lines and trained a tiny one to copy it. Its output passed validation 92% of the time against a 95% target. One training night also paused for three hours because the laptop's lid was closed.</p>
+      <p><strong>Fix:</strong> written templates stayed the default, and the lid stayed open.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>12. Playing it was annoying</h3>
+      <p>When I actually played, the bots repeated "Sorry, not sorry" six times in one game, all sounded the same, and gave canned replies.</p>
+      <p><strong>Fix:</strong> no repeats, lighter accents, bot-to-bot exchanges and fewer lines. A second model retrain then lost a blind test: of 30 pairs I preferred it 3 times, the template 6 times, and neither 21 times. I wrote down what a real player would say instead, and built from that.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>13. Trash talk that means something</h3>
+      <p><strong>Fix:</strong> what each bot says is now driven by its own model's view (who it thinks is winning and what it needs) plus a hidden tendency to bluff, and put into words with written templates. They gang up on the leader and plead when you hold the robber. Talk never changes their moves.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>14. Understanding what I typed</h3>
+      <p>I typed "get this guy orange bro" and Orange replied "copy that". It had read the target as the person being spoken to.</p>
+      <p><strong>Fix:</strong> first work out what the message means, then have game logic decide who answers and what stance they take, then phrase it using only true public facts. A typed offer such as "red ill give u 2 wheat for an ore" also fills in the trade window.</p>
+      <p>I then fuzzed the chat with 536 messages in every game state, with no server errors and no leaked hidden information.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>15. Empty threats</h3>
+      <p>Bots would threaten to rob you, you'd refuse, and nothing happened.</p>
+      <p><strong>Fix:</strong> they now threaten only when they can act at once, after rolling a 7 or with a knight in hand, and they always follow through. A 500-seed test showed this didn't weaken them in any meaningful way.</p>
+    </div>
+
+    <h3>The game itself</h3>
+
+    <div class="challenge">
+      <h3>16. Looking and feeling like a game</h3>
+      <p>The wheat tiles shimmered, the dice animation replayed several times when a bot made a threat, everyone's pieces lit up during trades, and Monopoly was so quiet you could miss it.</p>
+      <p><strong>Fix:</strong> rebuilt wheat as small 3D stalks, play each effect only once per real event, track whose turn it actually is, and make Monopoly show every card flying across the table.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>17. Phones</h3>
+      <p>The board was tiny, the chat covered the player list, and held sideways you couldn't even press Start.</p>
+      <p><strong>Fix:</strong> a separate phone layout with a player strip, a bigger board, thumb-sized buttons, chat and log behind toggles, and forgiving taps.</p>
+    </div>
+
+    <h2>How I worked</h2>
+    <p>I worked with AI coding agents in separate roles for planning, building, reviewing and analysis. Each feature got a short written spec with pass/fail tests decided before any code ran, and failures were recorded as failures. Play-testing it myself caught problems that no metric did.</p>
+
+    <div class="box">
+      <strong>What I'd tell myself at the start</strong>
+      <ul>
+        <li>Make the game reproducible before training anything.</li>
+        <li>Decide what counts as success before you see the number.</li>
+        <li>If a result looks great, test it on games it has never seen.</li>
+        <li>Use each tool for what it's good at: RL to play, language to talk.</li>
+        <li>Play your own product.</li>
+      </ul>
+    </div>
+
+    <h2>What's next</h2>
+    <ul>
+      <li><strong>Voices.</strong> The bots talk in text today. I don't have spoken voices in the game yet, but I want to add them, with a different accent for each bot.</li>
+      <li><strong>Trust.</strong> Bots that remember who kept a promise and who bluffed, and treat you accordingly.</li>
+      <li><strong>Talk that changes play.</strong> Today the chat never changes a bot's moves. I want what's said at the table to matter.</li>
+      <li><strong>Talking back.</strong> Speaking to the table instead of typing.</li>
+    </ul>
+
+    <h2>Stack and credits</h2>
+    <p>Python, PyTorch, NumPy, scikit-learn, Flask, TypeScript, Three.js, Vite, Playwright and Docker. The game engine is <a href="https://github.com/bcollazo/catanatron">catanatron</a> by Bryan Collazo (GPL-3.0), used through my fork. Catanthropic is a non-commercial passion project under GPL-3.0. "Catan" is a trademark of its owners, and this project is not affiliated with them.</p>
+
+    <p><a href="https://github.com/YashSoni4115/catanthropic">Read the code</a> &middot; <a href="index.html">Back to my site</a></p>
+
+  </article>
+</div>
+</body>
+</html>
