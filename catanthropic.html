@@ -40,7 +40,7 @@
 </head>
 <body>
 <div class="window">
-  <div class="titlebar"><span>catanthropic.html</span><a href="index.html#projects">&larr; Back</a></div>
+  <div class="titlebar"><span>Catanthropic</span><a href="index.html#projects">&larr; Back</a></div>
   <article>
 
     <h1>Building Catanthropic: teaching a computer to play Catan, and to talk trash about it</h1>
@@ -215,6 +215,37 @@
       <h3>17. Phones</h3>
       <p>The board was tiny, the chat covered the player list, and held sideways you couldn't even press Start.</p>
       <p><strong>Fix:</strong> a separate phone layout with a player strip, a bigger board, thumb-sized buttons, chat and log behind toggles, and forgiving taps.</p>
+    </div>
+
+    <h3>Later rounds: talk, measurement and polish</h3>
+
+    <div class="challenge">
+      <h3>18. Letting a model write the lines, not make the calls</h3>
+      <p>The templates got repetitive, so I fine-tuned a small chat model again (version 3) and wired it into the live bots. The rule that made it safe: game code decides the facts (who is winning, what is being asked, what is true and public), the model only writes the line, and a template is the fallback whenever the model's line fails a check.</p>
+      <p><strong>Note:</strong> the hosted demo runs without the model and uses the templates, because the model only runs on my Mac.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>19. Measuring bots when the dice decide so much</h3>
+      <p>"Did the bot play well?" is hard to answer from one game, because a lucky roll looks like skill. I built a report that replays a game, works out how much of each player's result was dice luck, and compares the rest against a baseline of L2 playing itself. A noise test checks that the metric doesn't move when nothing real changed, and a paired-seed tool runs two versions on exactly the same dice. It also flags boards that are unusually scarce.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>20. A sensible rule that made the bot worse</h3>
+      <p>"Put the robber on whoever is leading" sounds obviously right, so I built it as a switch. Over four variants, measured with the tool above, it came out worse or inconclusive every time. It stays off. About a third of the policy's robber choices can be explained by simple public features, and the rest is something I can't read off yet.</p>
+      <p><strong>Lesson:</strong> the measurement was worth more than the idea.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>21. Threats you can't pay</h3>
+      <p>A bot told me to hand over two bricks or lose the robber. I had none, and I had been on that resource for ages. It had picked the ask by how much it wanted the card, and none of 12 sampled asks was something the player could pay.</p>
+      <p><strong>Fix:</strong> bots now track what each player probably holds from public information only (rolls, trades, discards, steals), and only ask for cards you plausibly have. In test games every ask became payable. The same pass fixed the dice replaying when one bot threatened another, added small chips for builds, bought development cards, Longest Road and Largest Army, and showed each player's visible points with real points in brackets once the game ends.</p>
+    </div>
+
+    <div class="challenge">
+      <h3>22. The slowdown that was a shader</h3>
+      <p>After I added a glow under the current player's pieces, my browser test took four times as long. It was not the drawing: the glow's material was thrown away on every move, so the browser recompiled its shader each time.</p>
+      <p><strong>Fix:</strong> keep one glow material and texture per player. The test went from timing out at six minutes to about a minute and a half.</p>
     </div>
 
     <h2>How I worked</h2>
